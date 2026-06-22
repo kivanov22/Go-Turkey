@@ -9,12 +9,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import * as ImagePicker from 'expo-image-picker';
 import { api } from '@/src/api';
 import { useAuth } from '@/src/context/AuthContext';
 import { colors, spacing, radius } from '@/src/theme';
 import { useI18n } from '@/src/i18n';
+import { getCurrentLocation, distanceKm, estimateRoutes, Coords } from '@/src/utils/location';
 
 const { width } = Dimensions.get('window');
+const BOOKING_AID = process.env.EXPO_PUBLIC_BOOKING_AID || '';
 
 export default function PlaceDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -30,6 +33,8 @@ export default function PlaceDetail() {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [userCoords, setUserCoords] = useState<Coords | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -48,6 +53,14 @@ export default function PlaceDetail() {
   }, [id, user]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Fetch user location (silent — only use if granted)
+  useEffect(() => {
+    (async () => {
+      const c = await getCurrentLocation();
+      if (c) setUserCoords(c);
+    })();
+  }, []);
 
   const toggleFav = async () => {
     if (!user) { router.push('/auth'); return; }
@@ -75,6 +88,14 @@ export default function PlaceDetail() {
     );
   };
 
+  const openBooking = () => {
+    if (!place) return;
+    const q = encodeURIComponent(`${place.name} ${place.city} Turkey`);
+    const aid = BOOKING_AID ? `&aid=${BOOKING_AID}` : '';
+    const url = `https://www.booking.com/searchresults.html?ss=${q}${aid}`;
+    Linking.openURL(url).catch(() => {});
+  };
+
   const sharePlace = async () => {
     if (!place) return;
     try {
@@ -85,13 +106,34 @@ export default function PlaceDetail() {
     } catch {}
   };
 
+  const pickPhoto = async () => {
+    if (photos.length >= 3) return;
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        if (!perm.canAskAgain && Platform.OS !== 'web') Linking.openSettings().catch(() => {});
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.6,
+        base64: true,
+        allowsEditing: true,
+      });
+      if (!res.canceled && res.assets?.[0]?.base64) {
+        const b64 = `data:${res.assets[0].mimeType || 'image/jpeg'};base64,${res.assets[0].base64}`;
+        setPhotos((p) => [...p, b64]);
+      }
+    } catch (e) { console.warn(e); }
+  };
+
   const submitReview = async () => {
     if (!user) { router.push('/auth'); return; }
     if (!comment.trim()) return;
     try {
       setSubmitting(true);
-      await api.createReview(id!, rating, comment.trim());
-      setComment(''); setRating(5);
+      await api.createReview(id!, rating, comment.trim(), photos);
+      setComment(''); setRating(5); setPhotos([]);
       setReviewOpen(false);
       await load();
     } catch (e: any) {
@@ -107,6 +149,11 @@ export default function PlaceDetail() {
     );
   }
 
+  const routes = userCoords
+    ? estimateRoutes(distanceKm(userCoords, { latitude: place.latitude, longitude: place.longitude }))
+    : null;
+  const isHotel = place.category === 'hotel';
+
   return (
     <View style={styles.root}>
       <ScrollView contentContainerStyle={{ paddingBottom: 140 }} showsVerticalScrollIndicator={false}>
@@ -117,22 +164,14 @@ export default function PlaceDetail() {
             style={StyleSheet.absoluteFillObject}
           />
           <View style={[styles.heroActions, { top: insets.top + spacing.sm }]}>
-            <Pressable
-              style={styles.iconBtn}
-              onPress={() => router.back()}
-              testID="place-back-button"
-            >
+            <Pressable style={styles.iconBtn} onPress={() => router.back()} testID="place-back-button">
               <Ionicons name="chevron-back" size={22} color="#fff" />
             </Pressable>
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
               <Pressable style={styles.iconBtn} onPress={sharePlace} testID="place-share-button">
                 <Ionicons name="share-outline" size={20} color="#fff" />
               </Pressable>
-              <Pressable
-                style={styles.iconBtn}
-                onPress={toggleFav}
-                testID="place-favorite-button"
-              >
+              <Pressable style={styles.iconBtn} onPress={toggleFav} testID="place-favorite-button">
                 <Ionicons
                   name={favorited ? 'heart' : 'heart-outline'}
                   size={22}
@@ -150,9 +189,7 @@ export default function PlaceDetail() {
           <View style={styles.metaRow}>
             <View style={styles.ratingPill}>
               <Ionicons name="star" size={14} color={colors.warning} />
-              <Text style={styles.ratingText}>
-                {(place.avg_rating || 0).toFixed(1)}
-              </Text>
+              <Text style={styles.ratingText}>{(place.avg_rating || 0).toFixed(1)}</Text>
               <Text style={styles.reviewCount}>· {place.review_count || reviews.length} {t('reviews')}</Text>
             </View>
             {!!place.price_level && (
@@ -160,9 +197,41 @@ export default function PlaceDetail() {
                 <Text style={styles.priceText}>{place.price_level}</Text>
               </View>
             )}
+            {place.status === 'pending' && (
+              <View style={[styles.pricePill, { backgroundColor: colors.warning }]}>
+                <Text style={[styles.priceText, { color: '#fff' }]}>{t('pending')}</Text>
+              </View>
+            )}
           </View>
 
           <Text style={styles.description}>{place.description}</Text>
+
+          {routes && (
+            <View style={styles.routesBox} testID="routes-box">
+              <View style={styles.routesHeaderRow}>
+                <Ionicons name="navigate" size={16} color={colors.brand} />
+                <Text style={styles.routesLabel}>{t('routes_from_you').toUpperCase()}</Text>
+                <Text style={styles.routesDistance}>{routes.km.toFixed(1)} {t('km_away')}</Text>
+              </View>
+              <View style={styles.routesRow}>
+                <View style={styles.routePill}>
+                  <Ionicons name="walk" size={16} color={colors.onSurface} />
+                  <Text style={styles.routePillText}>{routes.walking} {t('min')}</Text>
+                  <Text style={styles.routePillSub}>{t('walk')}</Text>
+                </View>
+                <View style={styles.routePill}>
+                  <Ionicons name="car" size={16} color={colors.onSurface} />
+                  <Text style={styles.routePillText}>{routes.driving} {t('min')}</Text>
+                  <Text style={styles.routePillSub}>{t('drive')}</Text>
+                </View>
+                <View style={styles.routePill}>
+                  <Ionicons name="bus" size={16} color={colors.onSurface} />
+                  <Text style={styles.routePillText}>{routes.transit} {t('min')}</Text>
+                  <Text style={styles.routePillSub}>{t('transit')}</Text>
+                </View>
+              </View>
+            </View>
+          )}
 
           {!!place.tips && (
             <View style={styles.tipBox}>
@@ -210,6 +279,13 @@ export default function PlaceDetail() {
                   </View>
                 </View>
                 <Text style={styles.reviewBody}>{r.comment}</Text>
+                {!!r.images?.length && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: spacing.sm }} contentContainerStyle={{ gap: spacing.sm }}>
+                    {r.images.map((img: string, i: number) => (
+                      <Image key={i} source={img} style={styles.reviewImage} contentFit="cover" />
+                    ))}
+                  </ScrollView>
+                )}
               </View>
             ))
           )}
@@ -217,10 +293,18 @@ export default function PlaceDetail() {
       </ScrollView>
 
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + spacing.sm }]}>
-        <Pressable style={styles.directionsBtn} onPress={openDirections} testID="get-directions-button">
-          <Ionicons name="navigate" size={18} color={colors.onBrandPrimary} />
-          <Text style={styles.directionsText}>{t('get_directions')}</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Pressable style={styles.directionsBtn} onPress={openDirections} testID="get-directions-button">
+            <Ionicons name="navigate" size={18} color={colors.onBrandPrimary} />
+            <Text style={styles.directionsText}>{t('get_directions')}</Text>
+          </Pressable>
+          {isHotel && (
+            <Pressable style={styles.bookBtn} onPress={openBooking} testID="book-now-button">
+              <Ionicons name="bed" size={18} color={colors.brand} />
+              <Text style={styles.bookText}>{t('book_now')}</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
 
       <Modal visible={reviewOpen} animationType="slide" transparent onRequestClose={() => setReviewOpen(false)}>
@@ -250,6 +334,27 @@ export default function PlaceDetail() {
               style={styles.input}
               testID="review-input"
             />
+
+            <View style={styles.photosRow}>
+              {photos.map((p, i) => (
+                <View key={i} style={styles.photoThumbWrap}>
+                  <Image source={p} style={styles.photoThumb} contentFit="cover" />
+                  <Pressable
+                    style={styles.photoRemove}
+                    onPress={() => setPhotos((arr) => arr.filter((_, j) => j !== i))}
+                  >
+                    <Ionicons name="close" size={12} color="#fff" />
+                  </Pressable>
+                </View>
+              ))}
+              {photos.length < 3 && (
+                <Pressable style={styles.photoAdd} onPress={pickPhoto} testID="add-photo-button">
+                  <Ionicons name="camera-outline" size={22} color={colors.muted} />
+                  <Text style={styles.photoAddText}>{t('add_photo')}</Text>
+                </Pressable>
+              )}
+            </View>
+
             <View style={{ flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg }}>
               <Pressable style={[styles.modalBtn, styles.modalBtnGhost]} onPress={() => setReviewOpen(false)}>
                 <Text style={[styles.modalBtnText, { color: colors.onSurface }]}>{t('cancel')}</Text>
@@ -289,7 +394,7 @@ const styles = StyleSheet.create({
   },
   category: { fontSize: 11, color: colors.brand, fontWeight: '800', letterSpacing: 1.5 },
   title: { fontSize: 26, fontWeight: '800', color: colors.onSurface, marginTop: spacing.xs },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md, flexWrap: 'wrap' },
   ratingPill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     backgroundColor: colors.surfaceTertiary, paddingHorizontal: spacing.md, paddingVertical: 6,
@@ -303,6 +408,21 @@ const styles = StyleSheet.create({
   },
   priceText: { fontSize: 12, fontWeight: '700', color: colors.onBrandTertiary },
   description: { fontSize: 15, lineHeight: 24, color: colors.onSurface, marginTop: spacing.lg },
+  routesBox: {
+    marginTop: spacing.xl, backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md, padding: spacing.lg, borderWidth: 1, borderColor: colors.border,
+  },
+  routesHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
+  routesLabel: { fontSize: 10, fontWeight: '800', color: colors.brand, letterSpacing: 1, flex: 1 },
+  routesDistance: { fontSize: 12, color: colors.muted, fontWeight: '700' },
+  routesRow: { flexDirection: 'row', gap: spacing.sm },
+  routePill: {
+    flex: 1, backgroundColor: colors.surface, borderRadius: radius.md,
+    padding: spacing.md, alignItems: 'center', gap: 4,
+    borderWidth: 1, borderColor: colors.border,
+  },
+  routePillText: { fontSize: 14, fontWeight: '800', color: colors.onSurface },
+  routePillSub: { fontSize: 10, color: colors.muted, fontWeight: '700', letterSpacing: 0.5 },
   tipBox: {
     flexDirection: 'row', gap: spacing.md, backgroundColor: colors.brandTertiary,
     borderRadius: radius.md, padding: spacing.lg, marginTop: spacing.xl,
@@ -327,6 +447,7 @@ const styles = StyleSheet.create({
   reviewInitial: { color: '#fff', fontWeight: '800' },
   reviewName: { fontSize: 14, fontWeight: '700', color: colors.onSurface },
   reviewBody: { fontSize: 14, color: colors.onSurface, lineHeight: 20 },
+  reviewImage: { width: 96, height: 96, borderRadius: radius.sm, backgroundColor: colors.surfaceTertiary },
   bottomBar: {
     position: 'absolute', left: 0, right: 0, bottom: 0,
     backgroundColor: 'rgba(253,251,249,0.95)',
@@ -334,10 +455,16 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border,
   },
   directionsBtn: {
-    backgroundColor: colors.brand, borderRadius: radius.pill, height: 52,
+    flex: 1, backgroundColor: colors.brand, borderRadius: radius.pill, height: 52,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm,
   },
   directionsText: { color: colors.onBrandPrimary, fontWeight: '800', fontSize: 15 },
+  bookBtn: {
+    flex: 1, backgroundColor: colors.brandTertiary, borderRadius: radius.pill, height: 52,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm,
+    borderWidth: 1, borderColor: colors.brand,
+  },
+  bookText: { color: colors.brand, fontWeight: '800', fontSize: 15 },
   modalRoot: { flex: 1, justifyContent: 'flex-end' },
   modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.4)' },
   modalSheet: {
@@ -354,6 +481,18 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: colors.border, minHeight: 96,
     padding: spacing.md, fontSize: 15, color: colors.onSurface, textAlignVertical: 'top',
   },
+  photosRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md, flexWrap: 'wrap' },
+  photoThumbWrap: { width: 72, height: 72, borderRadius: radius.sm, overflow: 'visible' },
+  photoThumb: { width: 72, height: 72, borderRadius: radius.sm, backgroundColor: colors.surfaceTertiary },
+  photoRemove: {
+    position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11,
+    backgroundColor: colors.onSurface, alignItems: 'center', justifyContent: 'center',
+  },
+  photoAdd: {
+    width: 72, height: 72, borderRadius: radius.sm, borderWidth: 1, borderStyle: 'dashed',
+    borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center', gap: 2,
+  },
+  photoAddText: { fontSize: 9, color: colors.muted, fontWeight: '700' },
   modalBtn: { flex: 1, height: 48, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   modalBtnGhost: { backgroundColor: colors.surfaceTertiary },
   modalBtnPrimary: { backgroundColor: colors.brand },

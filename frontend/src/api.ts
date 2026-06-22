@@ -61,8 +61,13 @@ export const api = {
   },
   place: (id: string) => request(`/places/${id}`),
   reviews: (id: string) => request(`/places/${id}/reviews`),
-  createReview: (place_id: string, rating: number, comment: string) =>
-    request('/reviews', { method: 'POST', body: JSON.stringify({ place_id, rating, comment }) }),
+  createReview: (place_id: string, rating: number, comment: string, images?: string[]) =>
+    request('/reviews', { method: 'POST', body: JSON.stringify({ place_id, rating, comment, images }) }),
+  suggestPlace: (body: {
+    name: string; category: string; city: string; description: string;
+    latitude: number; longitude: number; image?: string; tips?: string; price_level?: string;
+  }) => request('/places/suggest', { method: 'POST', body: JSON.stringify(body) }),
+  mySuggestions: () => request('/places/mine'),
   favorites: () => request('/favorites'),
   addFavorite: (place_id: string) =>
     request('/favorites', { method: 'POST', body: JSON.stringify({ place_id }) }),

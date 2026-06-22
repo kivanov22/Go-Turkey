@@ -40,4 +40,10 @@ A mobile travel companion for visitors to Turkey. Beautiful, image-forward disco
 - 6 travel tips spanning transport, walking, money, etiquette
 
 ## Smart Business Enhancement
-**Affiliate hotel booking deep links** — when a `hotel` place is opened, the "Get Directions" CTA can be split into "Directions / Book" where Book opens the hotel's Booking.com or Hotels.com affiliate URL (planned). This converts trip-planning intent into commissionable bookings.
+**Affiliate hotel booking deep links** — Hotel detail pages now show a "Book Now" CTA next to "Get Directions" that opens a Booking.com search with `aid={EXPO_PUBLIC_BOOKING_AID}`. Set the env var to your Booking affiliate id to start earning commissions on bookings.
+
+## v1.1 — New Features
+- **Near me sort & route times** — `expo-location` powers the "Near me" chip on Discover (sorts by haversine distance) and renders a Routes card on Place Detail with estimated walking / driving / transit minutes (no external Directions API needed)
+- **My Location FAB** on Map tab — recenters the map onto the device location (native only)
+- **Suggest a place** — authed `POST /api/places/suggest` creates `status:'pending'` places (hidden from public listing). Users can see their own via `/api/places/mine`. Admins (set via `ADMIN_EMAILS` env on backend) approve via `POST /api/admin/places/{id}/approve`
+- **Review photos** — up to 3 base64-encoded photos per review via `expo-image-picker`, shown as horizontal thumbnails in the review list

@@ -49,9 +49,23 @@ class ReviewIn(BaseModel):
     place_id: str
     rating: int
     comment: str
+    images: Optional[List[str]] = None  # base64-encoded images
 
 class FavoriteIn(BaseModel):
     place_id: str
+
+class SuggestPlaceIn(BaseModel):
+    name: str
+    category: str  # attraction | hotel | restaurant
+    city: str
+    description: str
+    latitude: float
+    longitude: float
+    image: Optional[str] = None  # base64 or URL
+    tips: Optional[str] = None
+    price_level: Optional[str] = None
+
+ADMIN_EMAILS = {e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()}
 
 
 # ---------- Auth helpers ----------
@@ -203,13 +217,73 @@ async def logout(authorization: Optional[str] = Header(None)):
 # ---------- Places ----------
 @api_router.get("/places")
 async def list_places(category: Optional[str] = None, city: Optional[str] = None):
-    q = {}
+    q: dict = {"$or": [{"status": {"$exists": False}}, {"status": "approved"}]}
     if category and category != "all":
         q["category"] = category
     if city:
         q["city"] = city
     items = await db.places.find(q, {"_id": 0}).to_list(500)
     return items
+
+
+@api_router.post("/places/suggest")
+async def suggest_place(body: SuggestPlaceIn, authorization: Optional[str] = Header(None)):
+    user = await require_user(authorization)
+    if body.category not in {"attraction", "hotel", "restaurant"}:
+        raise HTTPException(status_code=400, detail="Invalid category")
+    place_id = f"p_user_{uuid.uuid4().hex[:10]}"
+    doc = {
+        "place_id": place_id,
+        "name": body.name.strip(),
+        "category": body.category,
+        "city": body.city.strip(),
+        "description": body.description.strip(),
+        "latitude": body.latitude,
+        "longitude": body.longitude,
+        "image": body.image or "https://images.unsplash.com/photo-1545158539-1709fed12bcf?crop=entropy&cs=srgb&fm=jpg&w=940",
+        "tips": body.tips,
+        "price_level": body.price_level,
+        "status": "pending",
+        "suggested_by": user["user_id"],
+        "suggested_by_name": user.get("name") or "Anonymous",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.places.insert_one(doc.copy())
+    doc.pop("_id", None)
+    return doc
+
+
+@api_router.get("/places/mine")
+async def my_suggestions(authorization: Optional[str] = Header(None)):
+    user = await require_user(authorization)
+    items = await db.places.find(
+        {"suggested_by": user["user_id"]}, {"_id": 0}
+    ).to_list(200)
+    return items
+
+
+def _is_admin(user: dict) -> bool:
+    return (user.get("email") or "").lower() in ADMIN_EMAILS
+
+
+@api_router.get("/admin/suggestions")
+async def admin_list_suggestions(authorization: Optional[str] = Header(None)):
+    user = await require_user(authorization)
+    if not _is_admin(user):
+        raise HTTPException(status_code=403, detail="Admin only")
+    items = await db.places.find({"status": "pending"}, {"_id": 0}).to_list(200)
+    return items
+
+
+@api_router.post("/admin/places/{place_id}/approve")
+async def admin_approve(place_id: str, authorization: Optional[str] = Header(None)):
+    user = await require_user(authorization)
+    if not _is_admin(user):
+        raise HTTPException(status_code=403, detail="Admin only")
+    res = await db.places.update_one({"place_id": place_id}, {"$set": {"status": "approved"}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Place not found")
+    return {"ok": True}
 
 
 @api_router.get("/places/{place_id}")
@@ -248,6 +322,9 @@ async def create_review(body: ReviewIn, authorization: Optional[str] = Header(No
     place = await db.places.find_one({"place_id": body.place_id}, {"_id": 0})
     if not place:
         raise HTTPException(status_code=404, detail="Place not found")
+    images = body.images or []
+    if len(images) > 3:
+        raise HTTPException(status_code=400, detail="Max 3 images per review")
     review = {
         "review_id": f"rev_{uuid.uuid4().hex[:12]}",
         "place_id": body.place_id,
@@ -256,6 +333,7 @@ async def create_review(body: ReviewIn, authorization: Optional[str] = Header(No
         "user_picture": user.get("picture"),
         "rating": body.rating,
         "comment": body.comment,
+        "images": images,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.reviews.insert_one(review.copy())

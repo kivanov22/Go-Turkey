@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator,
-  RefreshControl, Dimensions, Platform,
+  RefreshControl, Dimensions,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -11,21 +11,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '@/src/api';
 import { colors, spacing, radius } from '@/src/theme';
 import { useI18n } from '@/src/i18n';
+import { getCurrentLocation, distanceKm, Coords } from '@/src/utils/location';
 
 const { width } = Dimensions.get('window');
 const CARD_W = (width - spacing.lg * 2 - spacing.md) / 2;
 
 type Place = {
-  place_id: string;
-  name: string;
-  category: string;
-  city: string;
-  image: string;
-  description: string;
-  avg_rating?: number;
-  price_level?: string;
-  latitude: number;
-  longitude: number;
+  place_id: string; name: string; category: string; city: string;
+  image: string; description: string; avg_rating?: number; price_level?: string;
+  latitude: number; longitude: number;
 };
 
 const CATS = [
@@ -44,6 +38,8 @@ export default function Discover() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [weather, setWeather] = useState<any>(null);
+  const [near, setNear] = useState(false);
+  const [coords, setCoords] = useState<Coords | null>(null);
 
   const load = useCallback(async (c: string) => {
     try {
@@ -59,19 +55,37 @@ export default function Discover() {
     api.weather(41.0082, 28.9784).then(setWeather).catch(() => {});
   }, []);
 
+  const toggleNear = async () => {
+    if (near) { setNear(false); return; }
+    const c = await getCurrentLocation();
+    if (!c) {
+      setNear(false);
+      return;
+    }
+    setCoords(c);
+    setNear(true);
+  };
+
+  const sorted = useMemo(() => {
+    if (!near || !coords) return places;
+    return [...places]
+      .map((p) => ({ ...p, _d: distanceKm(coords, { latitude: p.latitude, longitude: p.longitude }) }))
+      .sort((a, b) => a._d - b._d);
+  }, [near, coords, places]);
+
   const onRefresh = async () => {
     setRefreshing(true);
     await load(cat);
     setRefreshing(false);
   };
 
-  const featured = places[0];
-  const rest = places.slice(1);
+  const featured = sorted[0];
+  const rest = sorted.slice(1);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={styles.eyebrow}>{t('app_name')}</Text>
           <Text style={styles.title} testID="discover-title">{t('explore_turkey')}</Text>
         </View>
@@ -79,10 +93,17 @@ export default function Discover() {
           <View style={styles.weatherChip} testID="weather-chip">
             <Ionicons name="partly-sunny" size={16} color={colors.warning} />
             <Text style={styles.weatherText}>
-              {Math.round(weather.current.temperature_2m)}°C · Istanbul
+              {Math.round(weather.current.temperature_2m)}°C
             </Text>
           </View>
         )}
+        <Pressable
+          style={styles.iconHeaderBtn}
+          onPress={() => router.push('/suggest')}
+          testID="discover-suggest-button"
+        >
+          <Ionicons name="add" size={22} color={colors.onBrandPrimary} />
+        </Pressable>
       </View>
 
       <View style={styles.chipsWrap}>
@@ -91,6 +112,18 @@ export default function Discover() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chipsRow}
         >
+          <Pressable
+            testID="near-me-chip"
+            onPress={toggleNear}
+            style={[styles.chip, near && styles.chipActive]}
+          >
+            <Ionicons
+              name={near ? 'navigate' : 'navigate-outline'}
+              size={14}
+              color={near ? colors.onBrandPrimary : colors.onSurface}
+            />
+            <Text style={[styles.chipText, near && styles.chipTextActive]}>{t('near_me')}</Text>
+          </Pressable>
           {CATS.map((c) => {
             const active = cat === c.key;
             return (
@@ -137,6 +170,12 @@ export default function Discover() {
                   <View style={styles.featuredMetaRow}>
                     <Ionicons name="location-outline" size={14} color="#fff" />
                     <Text style={styles.featuredMeta}>{featured.city}</Text>
+                    {near && coords && (
+                      <Text style={styles.featuredMeta}>
+                        {' · '}
+                        {distanceKm(coords, { latitude: featured.latitude, longitude: featured.longitude }).toFixed(1)} {t('km_away')}
+                      </Text>
+                    )}
                     {!!featured.avg_rating && (
                       <>
                         <Text style={styles.dot}> · </Text>
@@ -149,9 +188,9 @@ export default function Discover() {
               </Pressable>
             )}
 
-            <Text style={styles.sectionTitle}>{t('popular_nearby')}</Text>
+            <Text style={styles.sectionTitle}>{near ? t('near_me') : t('popular_nearby')}</Text>
             <View style={styles.grid}>
-              {rest.map((p) => (
+              {rest.map((p: any) => (
                 <Pressable
                   key={p.place_id}
                   onPress={() => router.push(`/place/${p.place_id}`)}
@@ -165,15 +204,22 @@ export default function Discover() {
                       <Ionicons name="location-outline" size={12} color={colors.muted} />
                       <Text style={styles.cardCity}>{p.city}</Text>
                     </View>
-                    {!!p.avg_rating && (
-                      <View style={styles.cardRatingRow}>
-                        <Ionicons name="star" size={12} color={colors.warning} />
-                        <Text style={styles.cardRating}>{p.avg_rating.toFixed(1)}</Text>
-                        {!!p.price_level && (
-                          <Text style={styles.price}>  · {p.price_level}</Text>
-                        )}
-                      </View>
-                    )}
+                    <View style={styles.cardRatingRow}>
+                      {!!p.avg_rating && (
+                        <>
+                          <Ionicons name="star" size={12} color={colors.warning} />
+                          <Text style={styles.cardRating}>{p.avg_rating.toFixed(1)}</Text>
+                        </>
+                      )}
+                      {near && coords && (
+                        <Text style={styles.price}>
+                          {p.avg_rating ? '  · ' : ''}{p._d.toFixed(1)} km
+                        </Text>
+                      )}
+                      {!!p.price_level && !near && (
+                        <Text style={styles.price}>  · {p.price_level}</Text>
+                      )}
+                    </View>
                   </View>
                 </Pressable>
               ))}
@@ -192,8 +238,8 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     paddingBottom: spacing.sm,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'flex-end',
+    gap: spacing.sm,
   },
   eyebrow: { fontSize: 12, color: colors.muted, fontWeight: '600', letterSpacing: 1 },
   title: { fontSize: 28, fontWeight: '800', color: colors.onSurface, marginTop: 2 },
@@ -203,6 +249,10 @@ const styles = StyleSheet.create({
     paddingVertical: 6, borderRadius: radius.pill,
   },
   weatherText: { fontSize: 12, color: colors.onSurface, fontWeight: '600' },
+  iconHeaderBtn: {
+    width: 36, height: 36, borderRadius: 18, backgroundColor: colors.brand,
+    alignItems: 'center', justifyContent: 'center',
+  },
   chipsWrap: { height: 56, justifyContent: 'center' },
   chipsRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, alignItems: 'center' },
   chip: {
@@ -225,7 +275,7 @@ const styles = StyleSheet.create({
   },
   featuredBadgeText: { color: colors.onBrandPrimary, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   featuredTitle: { color: '#fff', fontSize: 26, fontWeight: '800' },
-  featuredMetaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, gap: 4 },
+  featuredMetaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, gap: 4, flexWrap: 'wrap' },
   featuredMeta: { color: '#fff', fontSize: 13, fontWeight: '600' },
   dot: { color: '#fff', opacity: 0.7 },
   sectionTitle: { fontSize: 18, fontWeight: '800', color: colors.onSurface, marginBottom: spacing.md },

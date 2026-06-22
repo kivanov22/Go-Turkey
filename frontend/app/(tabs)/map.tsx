@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Platform, ScrollView, Dimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,10 +7,10 @@ import { useRouter } from 'expo-router';
 import { api } from '@/src/api';
 import { colors, spacing, radius } from '@/src/theme';
 import { useI18n } from '@/src/i18n';
+import { MapView, Marker } from '@/src/components/MapKit';
+import { getCurrentLocation, Coords } from '@/src/utils/location';
 
 const { width } = Dimensions.get('window');
-
-import { MapView, Marker } from '@/src/components/MapKit';
 
 type Place = {
   place_id: string; name: string; category: string; city: string;
@@ -21,8 +21,10 @@ export default function MapScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { t } = useI18n();
+  const mapRef = useRef<any>(null);
   const [places, setPlaces] = useState<Place[]>([]);
   const [selected, setSelected] = useState<Place | null>(null);
+  const [userCoords, setUserCoords] = useState<Coords | null>(null);
 
   useEffect(() => {
     api.places().then((data) => {
@@ -31,10 +33,25 @@ export default function MapScreen() {
     }).catch(() => {});
   }, []);
 
+  const recenter = async () => {
+    const c = await getCurrentLocation();
+    if (!c) return;
+    setUserCoords(c);
+    if (mapRef.current?.animateToRegion) {
+      mapRef.current.animateToRegion({
+        latitude: c.latitude,
+        longitude: c.longitude,
+        latitudeDelta: 0.05,
+        longitudeDelta: 0.05,
+      }, 600);
+    }
+  };
+
   return (
     <View style={styles.root}>
       {Platform.OS !== 'web' && MapView ? (
         <MapView
+          ref={mapRef}
           style={StyleSheet.absoluteFillObject}
           initialRegion={{
             latitude: 39.0,
@@ -42,6 +59,7 @@ export default function MapScreen() {
             latitudeDelta: 12,
             longitudeDelta: 12,
           }}
+          showsUserLocation={!!userCoords}
           testID="map-view"
         >
           {places.map((p) => (
@@ -67,6 +85,16 @@ export default function MapScreen() {
         <Ionicons name="search" size={18} color={colors.muted} />
         <Text style={styles.headerText}>{t('nearby_places')}</Text>
       </View>
+
+      {Platform.OS !== 'web' && (
+        <Pressable
+          style={[styles.fab, { bottom: insets.bottom + 240 }]}
+          onPress={recenter}
+          testID="my-location-fab"
+        >
+          <Ionicons name="locate" size={22} color={colors.brand} />
+        </Pressable>
+      )}
 
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 90 }]}>
         <View style={styles.handle} />
@@ -119,6 +147,13 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.08, shadowOffset: { width: 0, height: 4 }, shadowRadius: 8, elevation: 3,
   },
   headerText: { color: colors.onSurface, fontWeight: '600' },
+  fab: {
+    position: 'absolute', right: spacing.lg,
+    width: 52, height: 52, borderRadius: 26,
+    backgroundColor: colors.surfaceSecondary,
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOpacity: 0.15, shadowOffset: { width: 0, height: 4 }, shadowRadius: 10, elevation: 6,
+  },
   sheet: {
     position: 'absolute', left: 0, right: 0, bottom: 0,
     backgroundColor: colors.surfaceSecondary,
