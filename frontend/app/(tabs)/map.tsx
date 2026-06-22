@@ -1,0 +1,141 @@
+import { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, Pressable, Platform, ScrollView, Dimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
+import { api } from '@/src/api';
+import { colors, spacing, radius } from '@/src/theme';
+import { useI18n } from '@/src/i18n';
+
+const { width } = Dimensions.get('window');
+
+import { MapView, Marker } from '@/src/components/MapKit';
+
+type Place = {
+  place_id: string; name: string; category: string; city: string;
+  image: string; latitude: number; longitude: number; avg_rating?: number;
+};
+
+export default function MapScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { t } = useI18n();
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [selected, setSelected] = useState<Place | null>(null);
+
+  useEffect(() => {
+    api.places().then((data) => {
+      setPlaces(data);
+      if (data.length) setSelected(data[0]);
+    }).catch(() => {});
+  }, []);
+
+  return (
+    <View style={styles.root}>
+      {Platform.OS !== 'web' && MapView ? (
+        <MapView
+          style={StyleSheet.absoluteFillObject}
+          initialRegion={{
+            latitude: 39.0,
+            longitude: 35.0,
+            latitudeDelta: 12,
+            longitudeDelta: 12,
+          }}
+          testID="map-view"
+        >
+          {places.map((p) => (
+            <Marker
+              key={p.place_id}
+              coordinate={{ latitude: p.latitude, longitude: p.longitude }}
+              title={p.name}
+              description={p.city}
+              pinColor={colors.brand}
+              onPress={() => setSelected(p)}
+            />
+          ))}
+        </MapView>
+      ) : (
+        <View style={[StyleSheet.absoluteFillObject, styles.webFallback]}>
+          <Ionicons name="map-outline" size={48} color={colors.muted} />
+          <Text style={styles.webFallbackText}>Map preview available on iOS / Android</Text>
+          <Text style={styles.webFallbackSub}>Open in Expo Go to explore the interactive map</Text>
+        </View>
+      )}
+
+      <View style={[styles.headerCard, { top: insets.top + spacing.md }]} testID="map-header">
+        <Ionicons name="search" size={18} color={colors.muted} />
+        <Text style={styles.headerText}>{t('nearby_places')}</Text>
+      </View>
+
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + 90 }]}>
+        <View style={styles.handle} />
+        <Text style={styles.sheetTitle}>{t('nearby_places')}</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: spacing.md }}
+        >
+          {places.map((p) => (
+            <Pressable
+              key={p.place_id}
+              style={[styles.miniCard, selected?.place_id === p.place_id && styles.miniCardSelected]}
+              onPress={() => router.push(`/place/${p.place_id}`)}
+              testID={`map-card-${p.place_id}`}
+            >
+              <Image source={p.image} style={styles.miniImage} contentFit="cover" />
+              <View style={styles.miniBody}>
+                <Text numberOfLines={1} style={styles.miniTitle}>{p.name}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 }}>
+                  <Ionicons name="location-outline" size={11} color={colors.muted} />
+                  <Text style={styles.miniCity}>{p.city}</Text>
+                  {!!p.avg_rating && (
+                    <>
+                      <Text style={{ color: colors.muted }}> · </Text>
+                      <Ionicons name="star" size={11} color={colors.warning} />
+                      <Text style={styles.miniRating}>{p.avg_rating.toFixed(1)}</Text>
+                    </>
+                  )}
+                </View>
+              </View>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.surfaceTertiary },
+  webFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceTertiary, gap: spacing.sm },
+  webFallbackText: { color: colors.onSurface, fontWeight: '700', fontSize: 16 },
+  webFallbackSub: { color: colors.muted, fontSize: 13 },
+  headerCard: {
+    position: 'absolute', left: spacing.lg, right: spacing.lg,
+    backgroundColor: colors.surfaceSecondary, borderRadius: radius.pill,
+    paddingHorizontal: spacing.lg, height: 48, flexDirection: 'row',
+    alignItems: 'center', gap: spacing.sm,
+    shadowColor: '#000', shadowOpacity: 0.08, shadowOffset: { width: 0, height: 4 }, shadowRadius: 8, elevation: 3,
+  },
+  headerText: { color: colors.onSurface, fontWeight: '600' },
+  sheet: {
+    position: 'absolute', left: 0, right: 0, bottom: 0,
+    backgroundColor: colors.surfaceSecondary,
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    paddingTop: spacing.sm,
+    shadowColor: '#000', shadowOpacity: 0.12, shadowOffset: { width: 0, height: -4 }, shadowRadius: 12, elevation: 8,
+  },
+  handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, alignSelf: 'center', marginBottom: spacing.sm },
+  sheetTitle: { fontSize: 14, fontWeight: '700', color: colors.onSurface, paddingHorizontal: spacing.lg, marginBottom: spacing.sm },
+  miniCard: {
+    width: width * 0.65, backgroundColor: colors.surface, borderRadius: radius.md,
+    borderWidth: 1, borderColor: colors.border, overflow: 'hidden', flexDirection: 'row',
+  },
+  miniCardSelected: { borderColor: colors.brand, borderWidth: 2 },
+  miniImage: { width: 80, height: 80, backgroundColor: colors.surfaceTertiary },
+  miniBody: { flex: 1, padding: spacing.md, justifyContent: 'center' },
+  miniTitle: { fontSize: 13, fontWeight: '700', color: colors.onSurface },
+  miniCity: { fontSize: 11, color: colors.muted, fontWeight: '500' },
+  miniRating: { fontSize: 11, color: colors.onSurface, fontWeight: '700' },
+});

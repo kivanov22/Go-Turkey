@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator,
+  RefreshControl, Dimensions, Platform,
+} from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { api } from '@/src/api';
+import { colors, spacing, radius } from '@/src/theme';
+import { useI18n } from '@/src/i18n';
+
+const { width } = Dimensions.get('window');
+const CARD_W = (width - spacing.lg * 2 - spacing.md) / 2;
+
+type Place = {
+  place_id: string;
+  name: string;
+  category: string;
+  city: string;
+  image: string;
+  description: string;
+  avg_rating?: number;
+  price_level?: string;
+  latitude: number;
+  longitude: number;
+};
+
+const CATS = [
+  { key: 'all', icon: 'sparkles-outline' },
+  { key: 'attraction', icon: 'camera-outline', labelKey: 'places' },
+  { key: 'hotel', icon: 'bed-outline', labelKey: 'hotels' },
+  { key: 'restaurant', icon: 'restaurant-outline', labelKey: 'restaurants' },
+];
+
+export default function Discover() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { t } = useI18n();
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [cat, setCat] = useState<string>('all');
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [weather, setWeather] = useState<any>(null);
+
+  const load = useCallback(async (c: string) => {
+    try {
+      setLoading(true);
+      const data = await api.places(c === 'all' ? undefined : c);
+      setPlaces(data);
+    } catch (e) { console.warn(e); } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { load(cat); }, [cat, load]);
+
+  useEffect(() => {
+    api.weather(41.0082, 28.9784).then(setWeather).catch(() => {});
+  }, []);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await load(cat);
+    setRefreshing(false);
+  };
+
+  const featured = places[0];
+  const rest = places.slice(1);
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.eyebrow}>{t('app_name')}</Text>
+          <Text style={styles.title} testID="discover-title">{t('explore_turkey')}</Text>
+        </View>
+        {weather?.current && (
+          <View style={styles.weatherChip} testID="weather-chip">
+            <Ionicons name="partly-sunny" size={16} color={colors.warning} />
+            <Text style={styles.weatherText}>
+              {Math.round(weather.current.temperature_2m)}°C · Istanbul
+            </Text>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.chipsWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipsRow}
+        >
+          {CATS.map((c) => {
+            const active = cat === c.key;
+            return (
+              <Pressable
+                key={c.key}
+                testID={`category-chip-${c.key}`}
+                onPress={() => setCat(c.key)}
+                style={[styles.chip, active && styles.chipActive]}
+              >
+                <Ionicons name={c.icon as any} size={15} color={active ? colors.onBrandPrimary : colors.onSurface} />
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                  {t(c.labelKey || c.key)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: 120 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand} />}
+      >
+        {loading && places.length === 0 ? (
+          <ActivityIndicator color={colors.brand} style={{ marginTop: spacing.xxl }} />
+        ) : (
+          <>
+            {featured && (
+              <Pressable
+                onPress={() => router.push(`/place/${featured.place_id}`)}
+                style={styles.featured}
+                testID={`place-card-featured-${featured.place_id}`}
+              >
+                <Image source={featured.image} style={StyleSheet.absoluteFillObject} contentFit="cover" />
+                <LinearGradient
+                  colors={['transparent', 'rgba(38,36,35,0.4)', 'rgba(38,36,35,0.9)']}
+                  style={StyleSheet.absoluteFillObject}
+                />
+                <View style={styles.featuredOverlay}>
+                  <View style={styles.featuredBadge}>
+                    <Text style={styles.featuredBadgeText}>{t('featured').toUpperCase()}</Text>
+                  </View>
+                  <Text style={styles.featuredTitle}>{featured.name}</Text>
+                  <View style={styles.featuredMetaRow}>
+                    <Ionicons name="location-outline" size={14} color="#fff" />
+                    <Text style={styles.featuredMeta}>{featured.city}</Text>
+                    {!!featured.avg_rating && (
+                      <>
+                        <Text style={styles.dot}> · </Text>
+                        <Ionicons name="star" size={14} color={colors.warning} />
+                        <Text style={styles.featuredMeta}>{featured.avg_rating.toFixed(1)}</Text>
+                      </>
+                    )}
+                  </View>
+                </View>
+              </Pressable>
+            )}
+
+            <Text style={styles.sectionTitle}>{t('popular_nearby')}</Text>
+            <View style={styles.grid}>
+              {rest.map((p) => (
+                <Pressable
+                  key={p.place_id}
+                  onPress={() => router.push(`/place/${p.place_id}`)}
+                  style={styles.card}
+                  testID={`place-card-${p.place_id}`}
+                >
+                  <Image source={p.image} style={styles.cardImage} contentFit="cover" />
+                  <View style={styles.cardBody}>
+                    <Text numberOfLines={1} style={styles.cardTitle}>{p.name}</Text>
+                    <View style={styles.cardMetaRow}>
+                      <Ionicons name="location-outline" size={12} color={colors.muted} />
+                      <Text style={styles.cardCity}>{p.city}</Text>
+                    </View>
+                    {!!p.avg_rating && (
+                      <View style={styles.cardRatingRow}>
+                        <Ionicons name="star" size={12} color={colors.warning} />
+                        <Text style={styles.cardRating}>{p.avg_rating.toFixed(1)}</Text>
+                        {!!p.price_level && (
+                          <Text style={styles.price}>  · {p.price_level}</Text>
+                        )}
+                      </View>
+                    )}
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.surface },
+  header: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+  },
+  eyebrow: { fontSize: 12, color: colors.muted, fontWeight: '600', letterSpacing: 1 },
+  title: { fontSize: 28, fontWeight: '800', color: colors.onSurface, marginTop: 2 },
+  weatherChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: colors.surfaceTertiary, paddingHorizontal: spacing.md,
+    paddingVertical: 6, borderRadius: radius.pill,
+  },
+  weatherText: { fontSize: 12, color: colors.onSurface, fontWeight: '600' },
+  chipsWrap: { height: 56, justifyContent: 'center' },
+  chipsRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, alignItems: 'center' },
+  chip: {
+    height: 36, paddingHorizontal: spacing.md, borderRadius: radius.pill,
+    backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.border,
+    flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0,
+  },
+  chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  chipText: { fontSize: 13, color: colors.onSurface, fontWeight: '600' },
+  chipTextActive: { color: colors.onBrandPrimary },
+  featured: {
+    height: 280, borderRadius: radius.lg, overflow: 'hidden',
+    marginTop: spacing.md, marginBottom: spacing.xl,
+  },
+  featuredOverlay: { position: 'absolute', bottom: spacing.lg, left: spacing.lg, right: spacing.lg },
+  featuredBadge: {
+    alignSelf: 'flex-start', backgroundColor: colors.brand,
+    paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radius.sm,
+    marginBottom: spacing.sm,
+  },
+  featuredBadgeText: { color: colors.onBrandPrimary, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  featuredTitle: { color: '#fff', fontSize: 26, fontWeight: '800' },
+  featuredMetaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, gap: 4 },
+  featuredMeta: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  dot: { color: '#fff', opacity: 0.7 },
+  sectionTitle: { fontSize: 18, fontWeight: '800', color: colors.onSurface, marginBottom: spacing.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  card: {
+    width: CARD_W, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, overflow: 'hidden',
+    borderWidth: 1, borderColor: colors.border,
+  },
+  cardImage: { width: '100%', height: CARD_W * 0.85, backgroundColor: colors.surfaceTertiary },
+  cardBody: { padding: spacing.md },
+  cardTitle: { fontSize: 14, fontWeight: '700', color: colors.onSurface },
+  cardMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 4 },
+  cardCity: { fontSize: 11, color: colors.muted, fontWeight: '500' },
+  cardRatingRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 6 },
+  cardRating: { fontSize: 12, color: colors.onSurface, fontWeight: '700' },
+  price: { fontSize: 11, color: colors.muted, fontWeight: '600' },
+});
