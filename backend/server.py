@@ -51,6 +51,7 @@ class ReviewIn(BaseModel):
     rating: int
     comment: str
     images: Optional[List[str]] = None  # base64-encoded images
+    source_lang: Optional[str] = None  # 'en' | 'tr' | 'bg' | 'ru'
 
 class FavoriteIn(BaseModel):
     place_id: str
@@ -65,6 +66,7 @@ class SuggestPlaceIn(BaseModel):
     image: Optional[str] = None  # base64 or URL
     tips: Optional[str] = None
     price_level: Optional[str] = None
+    source_lang: Optional[str] = None  # 'en' | 'tr' | 'bg' | 'ru'
 
 ADMIN_EMAILS = {e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()}
 
@@ -233,6 +235,16 @@ async def suggest_place(body: SuggestPlaceIn, authorization: Optional[str] = Hea
     user = await require_user(authorization)
     if body.category not in {"attraction", "hotel", "restaurant"}:
         raise HTTPException(status_code=400, detail="Invalid category")
+    src = body.source_lang if body.source_lang in LANG_NAMES else "en"
+    # Auto-translate description/tips/city into the other 3 languages
+    targets = [l for l in LANG_NAMES.keys() if l != src]
+    translations: dict = {src: {"description": body.description, "city": body.city, "tips": body.tips or ""}}
+    for tgt in targets:
+        translations[tgt] = {
+            "description": await _translate_text(body.description, tgt) or body.description,
+            "city": await _translate_text(body.city, tgt) or body.city,
+            "tips": await _translate_text(body.tips, tgt) if body.tips else "",
+        }
     place_id = f"p_user_{uuid.uuid4().hex[:10]}"
     doc = {
         "place_id": place_id,
@@ -245,6 +257,8 @@ async def suggest_place(body: SuggestPlaceIn, authorization: Optional[str] = Hea
         "image": body.image or "https://images.unsplash.com/photo-1545158539-1709fed12bcf?crop=entropy&cs=srgb&fm=jpg&w=940",
         "tips": body.tips,
         "price_level": body.price_level,
+        "translations": translations,
+        "source_lang": src,
         "status": "pending",
         "suggested_by": user["user_id"],
         "suggested_by_name": user.get("name") or "Anonymous",
@@ -336,6 +350,7 @@ async def create_review(body: ReviewIn, authorization: Optional[str] = Header(No
         "rating": body.rating,
         "comment": body.comment,
         "images": images,
+        "source_lang": body.source_lang or "en",
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.reviews.insert_one(review.copy())
@@ -404,28 +419,36 @@ class TranslateIn(BaseModel):
 
 LANG_NAMES = {"en": "English", "tr": "Turkish", "bg": "Bulgarian", "ru": "Russian"}
 
+
+async def _translate_text(text: str, target_lang: str) -> Optional[str]:
+    """Translate a string via Claude Haiku. Returns None on failure."""
+    key = os.environ.get("EMERGENT_LLM_KEY")
+    if not key or target_lang not in LANG_NAMES or not text.strip():
+        return None
+    try:
+        chat = LlmChat(
+            api_key=key,
+            session_id=f"tx_{uuid.uuid4().hex[:8]}",
+            system_message=(
+                f"You are a translator. Translate the user's text into {LANG_NAMES[target_lang]}. "
+                "Output ONLY the translation, no commentary, no quotes."
+            ),
+        ).with_model("anthropic", "claude-haiku-4-5")
+        resp = await chat.send_message(UserMessage(text=text.strip()))
+        return (resp if isinstance(resp, str) else str(resp)).strip()
+    except Exception as e:
+        logger.warning("Translation failed: %s", e)
+        return None
+
+
 @api_router.post("/translate")
 async def translate(body: TranslateIn):
     if body.target_lang not in LANG_NAMES:
         raise HTTPException(status_code=400, detail="Unsupported language")
-    key = os.environ.get("EMERGENT_LLM_KEY")
-    if not key:
-        raise HTTPException(status_code=500, detail="LLM key not configured")
-    target = LANG_NAMES[body.target_lang]
-    chat = LlmChat(
-        api_key=key,
-        session_id=f"tx_{uuid.uuid4().hex[:8]}",
-        system_message=(
-            f"You are a translator. Translate the user's text into {target}. "
-            "Output ONLY the translation, no commentary, no quotes."
-        ),
-    ).with_model("anthropic", "claude-haiku-4-5")
-    try:
-        resp = await chat.send_message(UserMessage(text=body.text.strip()))
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Translation failed: {e}")
-    out = resp if isinstance(resp, str) else str(resp)
-    return {"translation": out.strip()}
+    out = await _translate_text(body.text, body.target_lang)
+    if out is None:
+        raise HTTPException(status_code=502, detail="Translation failed")
+    return {"translation": out}
 
 
 # ---------- Seed ----------

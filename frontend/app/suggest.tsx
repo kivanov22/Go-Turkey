@@ -23,7 +23,7 @@ const CATS: { key: string; labelKey: string; icon: any }[] = [
 export default function SuggestScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { user } = useAuth();
 
   const [name, setName] = useState('');
@@ -93,6 +93,7 @@ export default function SuggestScreen() {
         latitude: coords.latitude,
         longitude: coords.longitude,
         image: photo || undefined,
+        source_lang: lang,
       });
       setDone(true);
     } catch (e: any) {

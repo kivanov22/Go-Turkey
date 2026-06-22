@@ -99,8 +99,15 @@ export default function Discover() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.eyebrow}>{t('app_name')}</Text>
+        <Pressable
+          style={[styles.fabPlus, { top: insets.top + spacing.sm }]}
+          onPress={() => router.push('/suggest')}
+          testID="discover-suggest-button"
+        >
+          <Ionicons name="add" size={22} color={colors.onBrandPrimary} />
+        </Pressable>
+        <View style={styles.titleBlock}>
+          <Text style={styles.eyebrow}>{t('app_name').toUpperCase()}</Text>
           <Text style={styles.title} testID="discover-title">{t('explore_turkey')}</Text>
         </View>
         {weather?.current && (
@@ -116,13 +123,6 @@ export default function Discover() {
             <Ionicons name="chevron-down" size={12} color={colors.muted} />
           </Pressable>
         )}
-        <Pressable
-          style={styles.iconHeaderBtn}
-          onPress={() => router.push('/suggest')}
-          testID="discover-suggest-button"
-        >
-          <Ionicons name="add" size={22} color={colors.onBrandPrimary} />
-        </Pressable>
       </View>
 
       <View style={styles.chipsWrap}>
@@ -285,19 +285,24 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: spacing.sm,
+    paddingBottom: spacing.lg,
+    alignItems: 'center',
   },
-  eyebrow: { fontSize: 12, color: colors.muted, fontWeight: '600', letterSpacing: 1 },
-  title: { fontSize: 28, fontWeight: '800', color: colors.onSurface, marginTop: 2 },
+  titleBlock: { alignItems: 'center', marginBottom: spacing.md },
+  eyebrow: { fontSize: 11, color: colors.muted, fontWeight: '700', letterSpacing: 2, textAlign: 'center' },
+  title: { fontSize: 28, fontWeight: '800', color: colors.onSurface, marginTop: 4, textAlign: 'center' },
+  fabPlus: {
+    position: 'absolute', right: spacing.lg,
+    width: 36, height: 36, borderRadius: 18, backgroundColor: colors.brand,
+    alignItems: 'center', justifyContent: 'center', zIndex: 5,
+  },
   weatherChip: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: colors.surfaceTertiary, paddingHorizontal: spacing.md,
-    paddingVertical: 6, borderRadius: radius.pill,
+    backgroundColor: colors.surfaceTertiary, paddingHorizontal: spacing.lg,
+    paddingVertical: 8, borderRadius: radius.pill,
+    alignSelf: 'center',
   },
-  weatherText: { fontSize: 12, color: colors.onSurface, fontWeight: '600' },
+  weatherText: { fontSize: 13, color: colors.onSurface, fontWeight: '700' },
   iconHeaderBtn: {
     width: 36, height: 36, borderRadius: 18, backgroundColor: colors.brand,
     alignItems: 'center', justifyContent: 'center',

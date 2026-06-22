@@ -147,7 +147,7 @@ export default function PlaceDetail() {
     if (!comment.trim()) return;
     try {
       setSubmitting(true);
-      await api.createReview(id!, rating, comment.trim(), photos);
+      await api.createReview(id!, rating, comment.trim(), photos, lang);
       setComment(''); setRating(5); setPhotos([]);
       setReviewOpen(false);
       await load();
