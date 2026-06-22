@@ -1,8 +1,10 @@
+import { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { api } from '@/src/api';
 import { useAuth } from '@/src/context/AuthContext';
 import { useI18n, LANGS, Lang } from '@/src/i18n';
 import { colors, spacing, radius } from '@/src/theme';
@@ -12,6 +14,12 @@ export default function Profile() {
   const router = useRouter();
   const { user, logout } = useAuth();
   const { t, lang, setLang } = useI18n();
+  const [mine, setMine] = useState<any[]>([]);
+
+  useFocusEffect(useCallback(() => {
+    if (!user) { setMine([]); return; }
+    api.mySuggestions().then(setMine).catch(() => setMine([]));
+  }, [user]));
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -54,6 +62,56 @@ export default function Profile() {
           )}
         </View>
 
+        {user?.is_admin && (
+          <Pressable
+            style={styles.adminRow}
+            onPress={() => router.push('/admin')}
+            testID="profile-admin-button"
+          >
+            <View style={styles.adminIcon}>
+              <Ionicons name="shield-checkmark" size={18} color={colors.onBrandPrimary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.adminTitle}>{t('admin_panel')}</Text>
+              <Text style={styles.adminSub}>{t('admin_review_suggestions')}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </Pressable>
+        )}
+
+        {user && mine.length > 0 && (
+          <>
+            <Text style={styles.sectionLabel}>{t('my_suggestions')}</Text>
+            <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
+              {mine.map((m) => (
+                <Pressable
+                  key={m.place_id}
+                  style={styles.suggestionRow}
+                  onPress={() => router.push(`/place/${m.place_id}`)}
+                  testID={`mine-${m.place_id}`}
+                >
+                  <Image source={m.image} style={styles.suggestionImage} contentFit="cover" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.suggestionName} numberOfLines={1}>{m.name}</Text>
+                    <Text style={styles.suggestionMeta}>{m.city} · {m.category}</Text>
+                  </View>
+                  <View style={[
+                    styles.badge,
+                    m.status === 'approved' ? styles.badgeApproved : styles.badgePending,
+                  ]}>
+                    <Text style={[
+                      styles.badgeText,
+                      { color: m.status === 'approved' ? colors.onSuccess : '#fff' },
+                    ]}>
+                      {m.status === 'approved' ? '✓ ' + (t('approved') || 'Approved') : t('pending')}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
+
         <Text style={styles.sectionLabel}>{t('language')}</Text>
         <View style={styles.langGrid}>
           {LANGS.map((l) => {
@@ -77,7 +135,7 @@ export default function Profile() {
         <View style={styles.settingsList}>
           <View style={styles.settingRow}>
             <Ionicons name="information-circle-outline" size={20} color={colors.onSurface} />
-            <Text style={styles.settingText}>v1.0.0 · Turkey Explorer</Text>
+            <Text style={styles.settingText}>v1.2.0 · Turkey Explorer</Text>
           </View>
         </View>
       </ScrollView>
@@ -107,10 +165,38 @@ const styles = StyleSheet.create({
   },
   actionBtnGhost: { backgroundColor: colors.brandTertiary },
   actionText: { color: colors.onBrandPrimary, fontWeight: '700', fontSize: 13 },
+
+  adminRow: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+    marginHorizontal: spacing.lg, marginTop: spacing.md,
+    paddingHorizontal: spacing.lg, paddingVertical: spacing.md,
+    backgroundColor: colors.surfaceInverse, borderRadius: radius.md,
+  },
+  adminIcon: {
+    width: 36, height: 36, borderRadius: 18, backgroundColor: colors.brand,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  adminTitle: { fontSize: 14, fontWeight: '800', color: colors.onSurfaceInverse },
+  adminSub: { fontSize: 12, color: colors.borderStrong, marginTop: 2 },
+
   sectionLabel: {
     fontSize: 12, color: colors.muted, fontWeight: '700', letterSpacing: 1,
     paddingHorizontal: spacing.lg, marginTop: spacing.xl, marginBottom: spacing.sm,
   },
+
+  suggestionRow: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+    backgroundColor: colors.surfaceSecondary, borderRadius: radius.md,
+    padding: spacing.md, borderWidth: 1, borderColor: colors.border,
+  },
+  suggestionImage: { width: 48, height: 48, borderRadius: radius.sm, backgroundColor: colors.surfaceTertiary },
+  suggestionName: { fontSize: 14, fontWeight: '700', color: colors.onSurface },
+  suggestionMeta: { fontSize: 12, color: colors.muted, marginTop: 2 },
+  badge: { paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radius.sm },
+  badgePending: { backgroundColor: colors.warning },
+  badgeApproved: { backgroundColor: colors.success },
+  badgeText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+
   langGrid: { paddingHorizontal: spacing.lg, gap: spacing.sm },
   langItem: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,

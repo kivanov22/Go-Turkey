@@ -75,6 +75,9 @@ export const api = {
     request(`/favorites/${place_id}`, { method: 'DELETE' }),
   tips: (category?: string) => request(`/tips${category ? `?category=${category}` : ''}`),
   weather: (lat: number, lon: number) => request(`/weather?lat=${lat}&lon=${lon}`),
+  adminSuggestions: () => request('/admin/suggestions'),
+  adminApprove: (place_id: string) =>
+    request(`/admin/places/${place_id}/approve`, { method: 'POST' }),
 };
 
 export { getToken };

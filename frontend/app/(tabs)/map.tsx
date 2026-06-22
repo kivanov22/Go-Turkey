@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Platform, ScrollView, Dimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import { api } from '@/src/api';
 import { colors, spacing, radius } from '@/src/theme';
 import { useI18n } from '@/src/i18n';
 import { MapView, Marker } from '@/src/components/MapKit';
+import { customMapStyle } from '@/src/components/mapStyle';
 import { getCurrentLocation, Coords } from '@/src/utils/location';
 
 const { width } = Dimensions.get('window');
@@ -15,6 +16,19 @@ const { width } = Dimensions.get('window');
 type Place = {
   place_id: string; name: string; category: string; city: string;
   image: string; latitude: number; longitude: number; avg_rating?: number;
+};
+
+const CATS = [
+  { key: 'all', icon: 'sparkles-outline' },
+  { key: 'attraction', icon: 'camera-outline', labelKey: 'places' },
+  { key: 'hotel', icon: 'bed-outline', labelKey: 'hotels' },
+  { key: 'restaurant', icon: 'restaurant-outline', labelKey: 'restaurants' },
+];
+
+const PIN_COLOR: Record<string, string> = {
+  attraction: colors.brand,
+  hotel: colors.info,
+  restaurant: colors.success,
 };
 
 export default function MapScreen() {
@@ -25,6 +39,7 @@ export default function MapScreen() {
   const [places, setPlaces] = useState<Place[]>([]);
   const [selected, setSelected] = useState<Place | null>(null);
   const [userCoords, setUserCoords] = useState<Coords | null>(null);
+  const [cat, setCat] = useState<string>('all');
 
   useEffect(() => {
     api.places().then((data) => {
@@ -32,6 +47,11 @@ export default function MapScreen() {
       if (data.length) setSelected(data[0]);
     }).catch(() => {});
   }, []);
+
+  const filtered = useMemo(
+    () => (cat === 'all' ? places : places.filter((p) => p.category === cat)),
+    [cat, places]
+  );
 
   const recenter = async () => {
     const c = await getCurrentLocation();
@@ -53,22 +73,21 @@ export default function MapScreen() {
         <MapView
           ref={mapRef}
           style={StyleSheet.absoluteFillObject}
+          customMapStyle={customMapStyle}
           initialRegion={{
-            latitude: 39.0,
-            longitude: 35.0,
-            latitudeDelta: 12,
-            longitudeDelta: 12,
+            latitude: 39.0, longitude: 35.0,
+            latitudeDelta: 12, longitudeDelta: 12,
           }}
           showsUserLocation={!!userCoords}
           testID="map-view"
         >
-          {places.map((p) => (
+          {filtered.map((p) => (
             <Marker
               key={p.place_id}
               coordinate={{ latitude: p.latitude, longitude: p.longitude }}
               title={p.name}
               description={p.city}
-              pinColor={colors.brand}
+              pinColor={PIN_COLOR[p.category] || colors.brand}
               onPress={() => setSelected(p)}
             />
           ))}
@@ -88,7 +107,7 @@ export default function MapScreen() {
 
       {Platform.OS !== 'web' && (
         <Pressable
-          style={[styles.fab, { bottom: insets.bottom + 240 }]}
+          style={[styles.fab, { bottom: insets.bottom + 280 }]}
           onPress={recenter}
           testID="my-location-fab"
         >
@@ -98,13 +117,34 @@ export default function MapScreen() {
 
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 90 }]}>
         <View style={styles.handle} />
-        <Text style={styles.sheetTitle}>{t('nearby_places')}</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipsRow}
+        >
+          {CATS.map((c) => {
+            const active = cat === c.key;
+            return (
+              <Pressable
+                key={c.key}
+                testID={`map-filter-${c.key}`}
+                onPress={() => setCat(c.key)}
+                style={[styles.chip, active && styles.chipActive]}
+              >
+                <Ionicons name={c.icon as any} size={14} color={active ? colors.onBrandPrimary : colors.onSurface} />
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                  {t(c.labelKey || c.key)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: spacing.md }}
         >
-          {places.map((p) => (
+          {filtered.map((p) => (
             <Pressable
               key={p.place_id}
               style={[styles.miniCard, selected?.place_id === p.place_id && styles.miniCardSelected]}
@@ -128,6 +168,11 @@ export default function MapScreen() {
               </View>
             </Pressable>
           ))}
+          {filtered.length === 0 && (
+            <View style={styles.emptyChip}>
+              <Text style={{ color: colors.muted, fontSize: 12 }}>—</Text>
+            </View>
+          )}
         </ScrollView>
       </View>
     </View>
@@ -162,7 +207,15 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.12, shadowOffset: { width: 0, height: -4 }, shadowRadius: 12, elevation: 8,
   },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, alignSelf: 'center', marginBottom: spacing.sm },
-  sheetTitle: { fontSize: 14, fontWeight: '700', color: colors.onSurface, paddingHorizontal: spacing.lg, marginBottom: spacing.sm },
+  chipsRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, alignItems: 'center', paddingBottom: spacing.sm },
+  chip: {
+    height: 32, paddingHorizontal: spacing.md, borderRadius: radius.pill,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
+    flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0,
+  },
+  chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  chipText: { fontSize: 12, color: colors.onSurface, fontWeight: '700' },
+  chipTextActive: { color: colors.onBrandPrimary },
   miniCard: {
     width: width * 0.65, backgroundColor: colors.surface, borderRadius: radius.md,
     borderWidth: 1, borderColor: colors.border, overflow: 'hidden', flexDirection: 'row',
@@ -173,4 +226,8 @@ const styles = StyleSheet.create({
   miniTitle: { fontSize: 13, fontWeight: '700', color: colors.onSurface },
   miniCity: { fontSize: 11, color: colors.muted, fontWeight: '500' },
   miniRating: { fontSize: 11, color: colors.onSurface, fontWeight: '700' },
+  emptyChip: {
+    width: width * 0.65, height: 80, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+  },
 });

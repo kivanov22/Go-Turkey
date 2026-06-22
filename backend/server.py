@@ -203,6 +203,7 @@ async def google_session(body: GoogleSessionIn):
 @api_router.get("/auth/me")
 async def auth_me(authorization: Optional[str] = Header(None)):
     user = await require_user(authorization)
+    user["is_admin"] = _is_admin(user)
     return user
 
 

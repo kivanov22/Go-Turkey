@@ -42,8 +42,8 @@ A mobile travel companion for visitors to Turkey. Beautiful, image-forward disco
 ## Smart Business Enhancement
 **Affiliate hotel booking deep links** — Hotel detail pages now show a "Book Now" CTA next to "Get Directions" that opens a Booking.com search with `aid={EXPO_PUBLIC_BOOKING_AID}`. Set the env var to your Booking affiliate id to start earning commissions on bookings.
 
-## v1.1 — New Features
-- **Near me sort & route times** — `expo-location` powers the "Near me" chip on Discover (sorts by haversine distance) and renders a Routes card on Place Detail with estimated walking / driving / transit minutes (no external Directions API needed)
-- **My Location FAB** on Map tab — recenters the map onto the device location (native only)
-- **Suggest a place** — authed `POST /api/places/suggest` creates `status:'pending'` places (hidden from public listing). Users can see their own via `/api/places/mine`. Admins (set via `ADMIN_EMAILS` env on backend) approve via `POST /api/admin/places/{id}/approve`
-- **Review photos** — up to 3 base64-encoded photos per review via `expo-image-picker`, shown as horizontal thumbnails in the review list
+## v1.2 — Map filters, My Suggestions, Admin Panel, Custom Map Style
+- **Custom Google Maps style** (`src/components/mapStyle.ts`) — warm bone-white landscape, terracotta highways, soft blue water, POI labels hidden for cleaner brand look. Markers color-coded per category: terracotta=attraction, blue=hotel, green=restaurant. Note: full Mapbox migration would require a Mapbox public token + native dev build (deferred — set token and we'll switch)
+- **Map category filter chips** above the bottom sheet (All / Places / Hotels / Restaurants) filter pins AND the card carousel in sync
+- **My Suggestions** section on Profile lists each suggestion with status badge (yellow "Pending review" / green "✓ Approved"). Tapping opens the place detail
+- **Admin Panel** at `/admin` — gated by `user.is_admin` (computed server-side from `ADMIN_EMAILS` env). Lists pending suggestions with image, submitter, coords; single-tap Approve calls `POST /api/admin/places/{id}/approve` and the place becomes publicly visible immediately. `/api/auth/me` now returns `is_admin: bool`

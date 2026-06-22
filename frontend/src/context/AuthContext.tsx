@@ -9,6 +9,7 @@ export type User = {
   email: string;
   name?: string;
   picture?: string | null;
+  is_admin?: boolean;
 } | null;
 
 type Ctx = {
@@ -33,7 +34,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!tok) { setUser(null); return; }
     try {
       const me = await api.me();
-      setUser({ user_id: me.user_id, email: me.email, name: me.name, picture: me.picture });
+      setUser({ user_id: me.user_id, email: me.email, name: me.name, picture: me.picture, is_admin: me.is_admin });
     } catch {
       await setToken(null);
       setUser(null);
@@ -67,12 +68,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (email: string, password: string) => {
     const res = await api.login(email, password);
     await setToken(res.token);
-    setUser(res.user);
+    await refresh();
   };
   const register = async (email: string, password: string, name: string) => {
     const res = await api.register(email, password, name);
     await setToken(res.token);
-    setUser(res.user);
+    await refresh();
   };
   const loginWithGoogle = async () => {
     const redirectUrl = Platform.OS === 'web'
@@ -90,7 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!m) return;
     const res = await api.googleSession(m[1]);
     await setToken(res.token);
-    setUser(res.user);
+    await refresh();
   };
   const logout = async () => {
     try { await api.logout(); } catch {}

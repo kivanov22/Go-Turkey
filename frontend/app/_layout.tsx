@@ -34,6 +34,7 @@ export default function RootLayout() {
             <Stack.Screen name="place/[id]" options={{ presentation: 'card', animation: 'slide_from_right' }} />
             <Stack.Screen name="auth" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="suggest" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="admin" options={{ presentation: 'card', animation: 'slide_from_right' }} />
           </Stack>
         </AuthProvider>
       </SafeAreaProvider>
