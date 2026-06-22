@@ -8,6 +8,7 @@ import { api } from '@/src/api';
 import { useAuth } from '@/src/context/AuthContext';
 import { colors, spacing, radius } from '@/src/theme';
 import { useI18n } from '@/src/i18n';
+import { localized } from '@/src/utils/localized';
 
 const { width } = Dimensions.get('window');
 const CARD_W = (width - spacing.lg * 2 - spacing.md) / 2;
@@ -16,7 +17,7 @@ export default function FavoritesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [favs, setFavs] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -75,7 +76,7 @@ export default function FavoritesScreen() {
                 <Image source={p.image} style={styles.cardImage} contentFit="cover" />
                 <View style={styles.cardBody}>
                   <Text numberOfLines={1} style={styles.cardTitle}>{p.name}</Text>
-                  <Text style={styles.cardCity}>{p.city}</Text>
+                  <Text style={styles.cardCity}>{localized(p, lang, 'city')}</Text>
                 </View>
               </Pressable>
             ))}

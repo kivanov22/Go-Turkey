@@ -12,6 +12,7 @@ import { api } from '@/src/api';
 import { colors, spacing, radius } from '@/src/theme';
 import { useI18n } from '@/src/i18n';
 import { getCurrentLocation, distanceKm, Coords } from '@/src/utils/location';
+import { localized } from '@/src/utils/localized';
 
 const { width } = Dimensions.get('window');
 const CARD_W = (width - spacing.lg * 2 - spacing.md) / 2;
@@ -32,7 +33,7 @@ const CATS = [
 export default function Discover() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [places, setPlaces] = useState<Place[]>([]);
   const [cat, setCat] = useState<string>('all');
   const [loading, setLoading] = useState(true);
@@ -169,7 +170,7 @@ export default function Discover() {
                   <Text style={styles.featuredTitle}>{featured.name}</Text>
                   <View style={styles.featuredMetaRow}>
                     <Ionicons name="location-outline" size={14} color="#fff" />
-                    <Text style={styles.featuredMeta}>{featured.city}</Text>
+                    <Text style={styles.featuredMeta}>{localized(featured, lang, 'city')}</Text>
                     {near && coords && (
                       <Text style={styles.featuredMeta}>
                         {' · '}
@@ -202,7 +203,7 @@ export default function Discover() {
                     <Text numberOfLines={1} style={styles.cardTitle}>{p.name}</Text>
                     <View style={styles.cardMetaRow}>
                       <Ionicons name="location-outline" size={12} color={colors.muted} />
-                      <Text style={styles.cardCity}>{p.city}</Text>
+                      <Text style={styles.cardCity}>{localized(p, lang, 'city')}</Text>
                     </View>
                     <View style={styles.cardRatingRow}>
                       {!!p.avg_rating && (

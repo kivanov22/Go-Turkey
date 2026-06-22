@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { api } from '@/src/api';
 import { colors, spacing, radius } from '@/src/theme';
 import { useI18n } from '@/src/i18n';
+import { localized } from '@/src/utils/localized';
 
 type Tip = {
   tip_id: string;
@@ -13,13 +14,20 @@ type Tip = {
   summary: string;
   body: string;
   icon: string;
+  translations?: Record<string, { title?: string; summary?: string; body?: string }>;
 };
 
-const CATS = ['all', 'transport', 'walking', 'money', 'etiquette'];
+const CATS = [
+  { key: 'all', labelKey: 'all' },
+  { key: 'transport', labelKey: 'cat_transport' },
+  { key: 'walking', labelKey: 'cat_walking' },
+  { key: 'money', labelKey: 'cat_money' },
+  { key: 'etiquette', labelKey: 'cat_etiquette' },
+];
 
 export default function TipsScreen() {
   const insets = useSafeAreaInsets();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [tips, setTips] = useState<Tip[]>([]);
   const [cat, setCat] = useState<string>('all');
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -38,17 +46,15 @@ export default function TipsScreen() {
       <View style={styles.chipsWrap}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
           {CATS.map((c) => {
-            const active = c === cat;
+            const active = c.key === cat;
             return (
               <Pressable
-                key={c}
+                key={c.key}
                 style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setCat(c)}
-                testID={`tip-chip-${c}`}
+                onPress={() => setCat(c.key)}
+                testID={`tip-chip-${c.key}`}
               >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {c === 'all' ? t('all') : c.charAt(0).toUpperCase() + c.slice(1)}
-                </Text>
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{t(c.labelKey)}</Text>
               </Pressable>
             );
           })}
@@ -58,6 +64,9 @@ export default function TipsScreen() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: 120 }}>
         {tips.map((tip) => {
           const open = expanded === tip.tip_id;
+          const title = localized(tip, lang, 'title');
+          const summary = localized(tip, lang, 'summary');
+          const body = localized(tip, lang, 'body');
           return (
             <Pressable
               key={tip.tip_id}
@@ -70,12 +79,12 @@ export default function TipsScreen() {
                   <Ionicons name={tip.icon as any} size={20} color={colors.brand} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.cardTitle}>{tip.title}</Text>
-                  <Text style={styles.cardSummary} numberOfLines={open ? undefined : 2}>{tip.summary}</Text>
+                  <Text style={styles.cardTitle}>{title}</Text>
+                  <Text style={styles.cardSummary} numberOfLines={open ? undefined : 2}>{summary}</Text>
                 </View>
                 <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
               </View>
-              {open && <Text style={styles.cardBody}>{tip.body}</Text>}
+              {open && <Text style={styles.cardBody}>{body}</Text>}
             </Pressable>
           );
         })}

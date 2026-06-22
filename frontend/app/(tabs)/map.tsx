@@ -10,6 +10,7 @@ import { useI18n } from '@/src/i18n';
 import { MapView, Marker } from '@/src/components/MapKit';
 import { customMapStyle } from '@/src/components/mapStyle';
 import { getCurrentLocation, Coords } from '@/src/utils/location';
+import { localized } from '@/src/utils/localized';
 
 const { width } = Dimensions.get('window');
 
@@ -34,7 +35,7 @@ const PIN_COLOR: Record<string, string> = {
 export default function MapScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const mapRef = useRef<any>(null);
   const [places, setPlaces] = useState<Place[]>([]);
   const [selected, setSelected] = useState<Place | null>(null);
@@ -156,7 +157,7 @@ export default function MapScreen() {
                 <Text numberOfLines={1} style={styles.miniTitle}>{p.name}</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 }}>
                   <Ionicons name="location-outline" size={11} color={colors.muted} />
-                  <Text style={styles.miniCity}>{p.city}</Text>
+                  <Text style={styles.miniCity}>{localized(p, lang, 'city')}</Text>
                   {!!p.avg_rating && (
                     <>
                       <Text style={{ color: colors.muted }}> · </Text>

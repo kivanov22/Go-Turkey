@@ -15,6 +15,7 @@ import { useAuth } from '@/src/context/AuthContext';
 import { colors, spacing, radius } from '@/src/theme';
 import { useI18n } from '@/src/i18n';
 import { getCurrentLocation, distanceKm, estimateRoutes, Coords } from '@/src/utils/location';
+import { localized } from '@/src/utils/localized';
 
 const { width } = Dimensions.get('window');
 const BOOKING_AID = process.env.EXPO_PUBLIC_BOOKING_AID || '';
@@ -24,7 +25,7 @@ export default function PlaceDetail() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [place, setPlace] = useState<any>(null);
   const [reviews, setReviews] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -183,7 +184,7 @@ export default function PlaceDetail() {
         </View>
 
         <View style={styles.content}>
-          <Text style={styles.category}>{place.category.toUpperCase()} · {place.city.toUpperCase()}</Text>
+          <Text style={styles.category}>{t(`cat_label_${place.category}`)} · {localized(place, lang, 'city').toUpperCase()}</Text>
           <Text style={styles.title} testID="place-title">{place.name}</Text>
 
           <View style={styles.metaRow}>
@@ -204,7 +205,7 @@ export default function PlaceDetail() {
             )}
           </View>
 
-          <Text style={styles.description}>{place.description}</Text>
+          <Text style={styles.description}>{localized(place, lang, 'description')}</Text>
 
           {routes && (
             <View style={styles.routesBox} testID="routes-box">
@@ -233,14 +234,14 @@ export default function PlaceDetail() {
             </View>
           )}
 
-          {!!place.tips && (
+          {!!localized(place, lang, 'tips') && (
             <View style={styles.tipBox}>
               <View style={styles.tipIconWrap}>
                 <Ionicons name="bulb" size={18} color={colors.brand} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.tipLabel}>{t('useful_tips').toUpperCase()}</Text>
-                <Text style={styles.tipText}>{place.tips}</Text>
+                <Text style={styles.tipText}>{localized(place, lang, 'tips')}</Text>
               </View>
             </View>
           )}
