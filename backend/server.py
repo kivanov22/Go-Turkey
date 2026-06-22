@@ -13,6 +13,7 @@ from datetime import datetime, timezone, timedelta
 import bcrypt
 import jwt
 import httpx
+from emergentintegrations.llm.chat import LlmChat, UserMessage
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -394,6 +395,37 @@ async def weather(lat: float, lon: float):
             return r.json()
         except Exception as e:
             raise HTTPException(status_code=502, detail=str(e))
+
+
+# ---------- Translation (Emergent LLM, Claude Haiku) ----------
+class TranslateIn(BaseModel):
+    text: str
+    target_lang: str  # en | tr | bg | ru
+
+LANG_NAMES = {"en": "English", "tr": "Turkish", "bg": "Bulgarian", "ru": "Russian"}
+
+@api_router.post("/translate")
+async def translate(body: TranslateIn):
+    if body.target_lang not in LANG_NAMES:
+        raise HTTPException(status_code=400, detail="Unsupported language")
+    key = os.environ.get("EMERGENT_LLM_KEY")
+    if not key:
+        raise HTTPException(status_code=500, detail="LLM key not configured")
+    target = LANG_NAMES[body.target_lang]
+    chat = LlmChat(
+        api_key=key,
+        session_id=f"tx_{uuid.uuid4().hex[:8]}",
+        system_message=(
+            f"You are a translator. Translate the user's text into {target}. "
+            "Output ONLY the translation, no commentary, no quotes."
+        ),
+    ).with_model("anthropic", "claude-haiku-4-5")
+    try:
+        resp = await chat.send_message(UserMessage(text=body.text.strip()))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Translation failed: {e}")
+    out = resp if isinstance(resp, str) else str(resp)
+    return {"translation": out.strip()}
 
 
 # ---------- Seed ----------

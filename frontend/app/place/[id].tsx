@@ -36,6 +36,20 @@ export default function PlaceDetail() {
   const [submitting, setSubmitting] = useState(false);
   const [photos, setPhotos] = useState<string[]>([]);
   const [userCoords, setUserCoords] = useState<Coords | null>(null);
+  const [translations, setTranslationsState] = useState<Record<string, string>>({});
+  const [translating, setTranslating] = useState<string | null>(null);
+
+  const translateReview = async (review_id: string, text: string) => {
+    if (translations[review_id]) {
+      setTranslationsState((m) => { const c = { ...m }; delete c[review_id]; return c; });
+      return;
+    }
+    try {
+      setTranslating(review_id);
+      const res = await api.translate(text, lang);
+      setTranslationsState((m) => ({ ...m, [review_id]: res.translation }));
+    } catch (e) { console.warn(e); } finally { setTranslating(null); }
+  };
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -448,6 +462,8 @@ const styles = StyleSheet.create({
   reviewInitial: { color: '#fff', fontWeight: '800' },
   reviewName: { fontSize: 14, fontWeight: '700', color: colors.onSurface },
   reviewBody: { fontSize: 14, color: colors.onSurface, lineHeight: 20 },
+  translateBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: spacing.sm, alignSelf: 'flex-start' },
+  translateText: { fontSize: 12, color: colors.brand, fontWeight: '700' },
   reviewImage: { width: 96, height: 96, borderRadius: radius.sm, backgroundColor: colors.surfaceTertiary },
   bottomBar: {
     position: 'absolute', left: 0, right: 0, bottom: 0,

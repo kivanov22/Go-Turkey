@@ -25,11 +25,11 @@ export default function AuthScreen() {
   const submit = async () => {
     setErr(null);
     if (!email.trim() || !password.trim()) {
-      setErr('Email and password are required');
+      setErr(t('email_password_required'));
       return;
     }
     if (mode === 'register' && !name.trim()) {
-      setErr('Name is required');
+      setErr(t('name_required'));
       return;
     }
     try {
@@ -38,7 +38,7 @@ export default function AuthScreen() {
       else await register(email.trim(), password, name.trim());
       router.back();
     } catch (e: any) {
-      setErr(e?.message || 'Auth failed');
+      setErr(e?.message || t('auth_failed'));
     } finally { setBusy(false); }
   };
 
@@ -49,7 +49,7 @@ export default function AuthScreen() {
       await loginWithGoogle();
       router.back();
     } catch (e: any) {
-      setErr(e?.message || 'Google sign-in failed');
+      setErr(e?.message || t('google_signin_failed'));
     } finally { setBusy(false); }
   };
 

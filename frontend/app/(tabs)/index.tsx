@@ -13,6 +13,8 @@ import { colors, spacing, radius } from '@/src/theme';
 import { useI18n } from '@/src/i18n';
 import { getCurrentLocation, distanceKm, Coords } from '@/src/utils/location';
 import { localized } from '@/src/utils/localized';
+import { WEATHER_CITIES } from '@/src/utils/weatherCities';
+import { Modal } from 'react-native';
 
 const { width } = Dimensions.get('window');
 const CARD_W = (width - spacing.lg * 2 - spacing.md) / 2;
@@ -41,6 +43,8 @@ export default function Discover() {
   const [weather, setWeather] = useState<any>(null);
   const [near, setNear] = useState(false);
   const [coords, setCoords] = useState<Coords | null>(null);
+  const [weatherCity, setWeatherCity] = useState<any>(WEATHER_CITIES[0]);
+  const [weatherPickerOpen, setWeatherPickerOpen] = useState(false);
 
   const load = useCallback(async (c: string) => {
     try {
@@ -53,8 +57,17 @@ export default function Discover() {
   useEffect(() => { load(cat); }, [cat, load]);
 
   useEffect(() => {
-    api.weather(41.0082, 28.9784).then(setWeather).catch(() => {});
-  }, []);
+    setWeather(null);
+    api.weather(weatherCity.latitude, weatherCity.longitude).then(setWeather).catch(() => {});
+  }, [weatherCity]);
+
+  const useMyLocationForWeather = async () => {
+    const c = await getCurrentLocation();
+    if (!c) return;
+    setWeatherCity({ key: 'me', latitude: c.latitude, longitude: c.longitude,
+      name: { en: 'My location', tr: 'Konumum', bg: 'Моето място', ru: 'Моё место' } });
+    setWeatherPickerOpen(false);
+  };
 
   const toggleNear = async () => {
     if (near) { setNear(false); return; }
@@ -91,12 +104,17 @@ export default function Discover() {
           <Text style={styles.title} testID="discover-title">{t('explore_turkey')}</Text>
         </View>
         {weather?.current && (
-          <View style={styles.weatherChip} testID="weather-chip">
+          <Pressable
+            style={styles.weatherChip}
+            onPress={() => setWeatherPickerOpen(true)}
+            testID="weather-chip"
+          >
             <Ionicons name="partly-sunny" size={16} color={colors.warning} />
             <Text style={styles.weatherText}>
-              {Math.round(weather.current.temperature_2m)}°C
+              {Math.round(weather.current.temperature_2m)}°C · {weatherCity.name[lang] || weatherCity.name.en}
             </Text>
-          </View>
+            <Ionicons name="chevron-down" size={12} color={colors.muted} />
+          </Pressable>
         )}
         <Pressable
           style={styles.iconHeaderBtn}
@@ -228,6 +246,36 @@ export default function Discover() {
           </>
         )}
       </ScrollView>
+
+      <Modal visible={weatherPickerOpen} transparent animationType="slide" onRequestClose={() => setWeatherPickerOpen(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setWeatherPickerOpen(false)} />
+        <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 100 }]}>
+          <View style={styles.modalHandle} />
+          <Text style={styles.modalTitle}>{t('choose_city')}</Text>
+          <Pressable style={styles.cityRow} onPress={useMyLocationForWeather} testID="weather-use-location">
+            <Ionicons name="navigate" size={20} color={colors.brand} />
+            <Text style={styles.cityText}>{t('use_my_location')}</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </Pressable>
+          {WEATHER_CITIES.map((c) => {
+            const active = weatherCity.key === c.key;
+            return (
+              <Pressable
+                key={c.key}
+                style={[styles.cityRow, active && { backgroundColor: colors.brandTertiary }]}
+                onPress={() => { setWeatherCity(c); setWeatherPickerOpen(false); }}
+                testID={`weather-city-${c.key}`}
+              >
+                <Ionicons name="location" size={20} color={active ? colors.brand : colors.muted} />
+                <Text style={[styles.cityText, active && { color: colors.brand, fontWeight: '800' }]}>
+                  {c.name[lang] || c.name.en}
+                </Text>
+                {active && <Ionicons name="checkmark" size={20} color={colors.brand} />}
+              </Pressable>
+            );
+          })}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -293,4 +341,17 @@ const styles = StyleSheet.create({
   cardRatingRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 6 },
   cardRating: { fontSize: 12, color: colors.onSurface, fontWeight: '700' },
   price: { fontSize: 11, color: colors.muted, fontWeight: '600' },
+  modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.4)' },
+  modalSheet: {
+    position: 'absolute', left: 0, right: 0, bottom: 0,
+    backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    paddingHorizontal: spacing.lg, paddingTop: spacing.sm,
+  },
+  modalHandle: { width: 40, height: 4, backgroundColor: colors.borderStrong, borderRadius: 2, alignSelf: 'center', marginBottom: spacing.md },
+  modalTitle: { fontSize: 18, fontWeight: '800', color: colors.onSurface, marginBottom: spacing.md },
+  cityRow: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+    paddingVertical: spacing.md, paddingHorizontal: spacing.md, borderRadius: radius.md,
+  },
+  cityText: { flex: 1, fontSize: 15, color: colors.onSurface, fontWeight: '600' },
 });

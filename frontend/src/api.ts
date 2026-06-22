@@ -75,6 +75,8 @@ export const api = {
     request(`/favorites/${place_id}`, { method: 'DELETE' }),
   tips: (category?: string) => request(`/tips${category ? `?category=${category}` : ''}`),
   weather: (lat: number, lon: number) => request(`/weather?lat=${lat}&lon=${lon}`),
+  translate: (text: string, target_lang: string) =>
+    request('/translate', { method: 'POST', body: JSON.stringify({ text, target_lang }) }),
   adminSuggestions: () => request('/admin/suggestions'),
   adminApprove: (place_id: string) =>
     request(`/admin/places/${place_id}/approve`, { method: 'POST' }),
