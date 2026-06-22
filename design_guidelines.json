@@ -1,0 +1,148 @@
+{
+  "app_name": "Turkey Explorer",
+  "personality": "1 iOS-Native Clean with slight 3 Editorial structure for imagery",
+  "personality_one_liner": "A highly readable, premium, image-forward travel guide that feels like a modern travel magazine rather than a dense directory.",
+  "color": {
+    "surface": "#FDFBF9", 
+    "onSurface": "#1A1A1A",
+    "surfaceSecondary": "#FFFFFF", 
+    "onSurfaceSecondary": "#1A1A1A",
+    "surfaceTertiary": "#F2EFEB", 
+    "onSurfaceTertiary": "#4A4A4A",
+    "surfaceInverse": "#262423", 
+    "onSurfaceInverse": "#FDFBF9",
+    "brand": "#D2543A",
+    "brandPrimary": "#D2543A", 
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#E8A395", 
+    "onBrandSecondary": "#262423",
+    "brandTertiary": "#FCECE9", 
+    "onBrandTertiary": "#A53C26",
+    "success": "#3E7D60", 
+    "onSuccess": "#FFFFFF",
+    "warning": "#E29336", 
+    "onWarning": "#FFFFFF",
+    "error": "#B83A3A", 
+    "onError": "#FFFFFF",
+    "info": "#4A6E8C", 
+    "onInfo": "#FFFFFF",
+    "border": "#EBE7E1", 
+    "borderStrong": "#D1CCC4", 
+    "divider": "#EBE7E1"
+  },
+  "typography": {
+    "displayFontFamily": "Plus Jakarta Sans",
+    "textFontFamily": "Geist",
+    "scale": { "sm": 12, "base": 14, "lg": 16, "xl": 20, "2xl": 24 }
+  },
+  "spacing": { 
+    "rule": "Generous vertical breathing room for content. Cards and list items should be cleanly separated without tight crowding. Empty space should frame the hero images.", 
+    "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24, "2xl": 32, "3xl": 48 
+  },
+  "radius_tokens": { "sm": 6, "md": 12, "lg": 20, "pill": 999 },
+  "shadow_tier": 1,
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": true,
+    "do's": [
+      "Use heavy glass on the bottom tab bar",
+      "Use frosted glass overlays on the bottom 1/3rd of hero imagery for titles",
+      "Use glass for floating action buttons or sticky 'Navigate' actions over map or lists"
+    ],
+    "dont's": [
+      "Do not blur entire body content sections",
+      "Do not use glass for text inputs or standard list rows",
+      "Do not apply glass where readability of the underlying image is needed"
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "haptics": {
+    "events": {
+      "tab_press": "light",
+      "button_primary_press": "medium",
+      "favorite_toggle": "success",
+      "bottom_sheet_snap": "light"
+    }
+  },
+  "screens": [
+    { 
+      "name": "Discover (Home)", 
+      "purpose": "A visually inspiring feed to discover Turkish locations, tips, and food.", 
+      "states": { 
+        "loading": "Skeleton cards with subtle shimmer on surfaceSecondary", 
+        "empty": "Illustration of a map pin with 'No places found' and a retry button", 
+        "error": "Readable error message stating 'Unable to load destinations' with a retry CTA" 
+      },
+      "layout": "Header with 'Explore Turkey' and a discreet weather widget. Horizontal scrollable chips for filters (Places, Hotels, Food, Tips). Large featured card (e.g., Cappadocia) spanning width-minus-padding, utilizing a full image background with a vertical dark scrim and frosted glass bottom banner for the title. Below, a 2-column grid of secondary destinations or restaurants, using the 2-col space-between rule."
+    },
+    {
+      "name": "Explore Map",
+      "purpose": "Interactive map for nearby discovery and navigation.",
+      "states": {
+        "loading": "Centered spinner over the map layer",
+        "empty": "N/A for map unless no pins exist, then show a small overlay 'No places in this area'",
+        "error": "Error toast overlaying the map"
+      },
+      "layout": "Fullscreen map spanning safely behind the transparent header. Bottom sheet (@gorhom/bottom-sheet) resting at 25% height showing a horizontal carousel of location cards. Tapping a pin brings its card into view and raises the sheet slightly. Glass floating action button (FAB) for 'My Location'."
+    },
+    {
+      "name": "Place Detail",
+      "purpose": "Comprehensive information about a hotel/restaurant/landmark with reviews and routing.",
+      "states": {
+        "loading": "Spinner in the center of the screen",
+        "empty": "N/A",
+        "error": "Error message with back button"
+      },
+      "layout": "Edge-to-edge Hero image at the top with a heavy gradient-to-dark scrim. The header back button and 'Favorite' button float over the image. The content below the image sits on 'surfaceSecondary' with a rounded top edge (-20 marginTop to overlap image). Content includes: Title, Rating & Review count, description, and 'Useful Tips' card with a tinted icon. Sticky primary CTA 'Get Directions' pinned to the bottom inside a glass container, avoiding the scrollable content."
+    },
+    {
+      "name": "Reviews & Ratings",
+      "purpose": "To read detailed user feedback for a place.",
+      "states": {
+        "loading": "List of skeleton text rows",
+        "empty": "Icon of a comment bubble with 'Be the first to review'",
+        "error": "Error message with retry button"
+      },
+      "layout": "Standard list view with a sticky header. Top section summarizes the average score with a progress bar breakdown. Below, a vertically scrolling list of user reviews separated by 'divider'. Each row has the user's initials (if no image), date, rating, and text. Bottom sticky CTA for 'Write a Review'."
+    }
+  ],
+  "images": {
+    "hero_cappadocia": { 
+      "url": "https://images.unsplash.com/photo-1580514120049-74dd27aa9262?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1Mjh8MHwxfHNlYXJjaHwxfHxDYXBwYWRvY2lhJTIwaG90JTIwYWlyJTIwYmFsbG9vbnMlMjB0dXJrZXl8ZW58MHx8fHwxNzgyMTMxNjU0fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Hot air balloons flying over Cappadocia"
+    },
+    "istanbul_bosphorus": { 
+      "url": "https://images.unsplash.com/photo-1621873129944-8d88a5328a0c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1ODR8MHwxfHNlYXJjaHwxfHxJc3RhbmJ1bCUyMGJvc3Bob3J1cyUyMHZpZXd8ZW58MHx8fHwxNzgyMTMxNjU0fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Aerial view of Istanbul and Bosphorus bridge"
+    },
+    "food_meze": { 
+      "url": "https://images.pexels.com/photos/7624683/pexels-photo-7624683.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Table full of traditional Turkish meze and dishes"
+    },
+    "hotel_cave": { 
+      "url": "https://images.pexels.com/photos/24877193/pexels-photo-24877193.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Cozy rustic cave boutique hotel room in Turkey"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the color palette. No blues or purples. Use Terracotta (brand) and Moss (success/ratings) as accents.",
+    "Implement the 'iOS-Native Clean' style: generous paddings, clear list item separation, and highly readable typography using Plus Jakarta Sans for headings and Geist for body.",
+    "All hero images and cover images MUST use the gradient-to-dark scrim pattern (transparent -> 20% surfaceInverse -> 70% surfaceInverse) to guarantee text readability.",
+    "Place Detail screens MUST have a sticky 'Get Directions' or 'Book' primary CTA button at the bottom, resting in a glass container over the scrollable content.",
+    "The Home screen should feature large imagery as cards, not just tiny thumbnails. Treat content like an editorial magazine.",
+    "Use Phosphor icons consistently. Ensure icons within the tab bar follow the outlined-inactive / filled-active pattern.",
+    "Integrate haptic feedback per the provided haptics block (e.g., snapping the bottom sheet, favoriting an item, pressing primary tabs)."
+  ]
+}
